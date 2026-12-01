@@ -54,35 +54,53 @@ function plainText(value: number): string {
 }
 
 function signedOf(txn: Transaction): number {
-  return txn.kind === 'income' || txn.kind === 'transfer_in' ? txn.amount : -txn.amount
+  return txn.kind === 'income' || txn.kind === 'transfer_in' || txn.kind === 'adjust_in'
+    ? txn.amount
+    : -txn.amount
 }
 
 function rowLabel(txn: Transaction): string {
   if (txn.categoryName !== null) return txn.categoryName
   if (txn.kind === 'transfer_out') return 'Transfer out'
   if (txn.kind === 'transfer_in') return 'Transfer in'
+  if (txn.kind === 'adjust_in' || txn.kind === 'adjust_out') return 'Adjustment'
   if (txn.kind === 'income') return 'Income'
   return 'Uncategorized'
 }
 
-function Row({ txn, transferLabel }: { txn: Transaction; transferLabel?: string }) {
+function Row({
+  txn,
+  transferLabel,
+  accountName,
+}: {
+  txn: Transaction
+  transferLabel?: string
+  accountName: string
+}) {
   const transfer = transferLabel !== undefined
+  const adjust = txn.kind === 'adjust_in' || txn.kind === 'adjust_out'
   const value = signedOf(txn)
   const time = txn.occurredAt.slice(11, 16)
   return (
     <div className="flex h-[52px] items-center border-b border-dotted border-rule-2">
       <span className="min-w-0 flex-1">
         <span className="block truncate font-sans text-[14.5px] font-medium">
-          {transfer ? transferLabel : txn.note !== '' ? txn.note : rowLabel(txn)}
+          {transfer ? transferLabel : !adjust && txn.note !== '' ? txn.note : rowLabel(txn)}
         </span>
-        <span className="mt-[3px] block text-[10px] tracking-[.09em] uppercase text-ink-3">
+        <span className="mt-[3px] block truncate text-[10px] tracking-[.09em] uppercase text-ink-3">
           <span className="mr-[7px] inline-block border border-rule px-1 py-px align-[1px] text-[9px] tracking-[.1em]">
-            {transfer ? '⇄' : (txn.categoryCode ?? '··')}
+            {transfer ? '⇄' : adjust ? '±' : (txn.categoryCode ?? '··')}
           </span>
-          {transfer ? `Transfer · ${time}` : txn.note !== '' ? `${rowLabel(txn)} · ${time}` : time}
+          {transfer
+            ? `Transfer · ${time}`
+            : adjust
+              ? `${accountName} · ${time}${txn.note !== '' ? ` · ${txn.note}` : ''}`
+              : txn.note !== ''
+                ? `${rowLabel(txn)} · ${time}`
+                : time}
         </span>
       </span>
-      <span className={`${AMOUNT} text-[14.5px] ${transfer ? 'text-ink-2' : value < 0 ? '' : 'font-semibold'}`}>
+      <span className={`${AMOUNT} text-[14.5px] ${transfer || adjust ? 'text-ink-2' : value < 0 ? '' : 'font-semibold'}`}>
         {transfer ? grouped(txn.amount) : signedText(value)}
       </span>
     </div>
@@ -92,7 +110,7 @@ function Row({ txn, transferLabel }: { txn: Transaction; transferLabel?: string 
 export default function Home({ onNavigate }: { onNavigate: (screen: NavTarget) => void }) {
   const [now] = useState(() => new Date())
   const [balance, setBalance] = useState<BalanceSummary>({ spendable: 0, reserved: 0 })
-  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0 })
+  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0, adjusted: 0 })
   const [today, setToday] = useState<DayGroup | null>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
 
@@ -199,7 +217,14 @@ export default function Home({ onNavigate }: { onNavigate: (screen: NavTarget) =
                   )?.accountId,
                 )}`
               : undefined
-          return <Row key={txn.id} txn={txn} transferLabel={transferLabel} />
+          return (
+            <Row
+              key={txn.id}
+              txn={txn}
+              transferLabel={transferLabel}
+              accountName={accountName(txn.accountId)}
+            />
+          )
         })
       )}
 

@@ -26,6 +26,8 @@ const KIND_LABEL: Record<Transaction['kind'], string> = {
   transfer_out: 'Transfer out',
   transfer_in: 'Transfer in',
   fee: 'Fee',
+  adjust_in: 'Adjust in',
+  adjust_out: 'Adjust out',
 }
 
 function pad(value: number): string {
@@ -69,12 +71,15 @@ function plainText(value: number): string {
 }
 
 function signedOf(txn: Transaction): number {
-  return txn.kind === 'income' || txn.kind === 'transfer_in' ? txn.amount : -txn.amount
+  return txn.kind === 'income' || txn.kind === 'transfer_in' || txn.kind === 'adjust_in'
+    ? txn.amount
+    : -txn.amount
 }
 
 function rowLabel(txn: Transaction): string {
   if (txn.categoryName !== null) return txn.categoryName
   if (txn.kind === 'transfer_out' || txn.kind === 'transfer_in') return KIND_LABEL[txn.kind]
+  if (txn.kind === 'adjust_in' || txn.kind === 'adjust_out') return 'Adjustment'
   if (txn.kind === 'income') return 'Income'
   return 'Uncategorized'
 }
@@ -211,7 +216,7 @@ export interface HistoryFilter {
 export default function History({ initialFilter }: { initialFilter?: HistoryFilter | null }) {
   const [filter, setFilter] = useState(initialFilter ?? null)
   const [month, setMonth] = useState(() => initialFilter?.month ?? monthKey(new Date()))
-  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0 })
+  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0, adjusted: 0 })
   const [groups, setGroups] = useState<DayGroup[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [selected, setSelected] = useState<Transaction | null>(null)
@@ -342,6 +347,7 @@ export default function History({ initialFilter }: { initialFilter?: HistoryFilt
               const value = signedOf(txn)
               const time = txn.occurredAt.slice(11, 16)
               const transfer = txn.kind === 'transfer_out'
+              const adjust = txn.kind === 'adjust_in' || txn.kind === 'adjust_out'
               const partner = transfer
                 ? group.rows.find(
                     (r) => r.transferGroupId === txn.transferGroupId && r.kind === 'transfer_in',
@@ -359,24 +365,26 @@ export default function History({ initialFilter }: { initialFilter?: HistoryFilt
                     <span className="block truncate font-sans text-[14.5px] font-medium">
                       {transfer
                         ? `${accountName(txn.accountId)} → ${partner ? accountName(partner.accountId) : '—'}`
-                        : txn.note !== ''
+                        : !adjust && txn.note !== ''
                           ? txn.note
                           : rowLabel(txn)}
                     </span>
-                    <span className="mt-[3px] block text-[10px] tracking-[.09em] uppercase text-ink-3">
+                    <span className="mt-[3px] block truncate text-[10px] tracking-[.09em] uppercase text-ink-3">
                       <span className="mr-[7px] inline-block border border-rule px-1 py-px align-[1px] text-[9px] tracking-[.1em]">
-                        {transfer ? '⇄' : (txn.categoryCode ?? '··')}
+                        {transfer ? '⇄' : adjust ? '±' : (txn.categoryCode ?? '··')}
                       </span>
                       {transfer
                         ? `Transfer · ${time}`
-                        : txn.note !== ''
-                          ? `${rowLabel(txn)} · ${time}`
-                          : time}
+                        : adjust
+                          ? `${accountName(txn.accountId)} · ${time}${txn.note !== '' ? ` · ${txn.note}` : ''}`
+                          : txn.note !== ''
+                            ? `${rowLabel(txn)} · ${time}`
+                            : time}
                     </span>
                   </span>
                   <span
                     className={`${AMOUNT} text-[14.5px] ${
-                      transfer ? 'text-ink-2' : value < 0 ? '' : 'font-semibold'
+                      transfer || adjust ? 'text-ink-2' : value < 0 ? '' : 'font-semibold'
                     }`}
                   >
                     {transfer ? plainText(txn.amount) : signedText(value)}

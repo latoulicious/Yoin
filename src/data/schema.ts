@@ -95,4 +95,27 @@ export const upgrades: capSQLiteVersionUpgrade[] = [
       );`,
     ],
   },
+  {
+    // SQLite cannot widen a CHECK in place. The plugin runs one version's statements in a
+    // single transaction, so the rebuild lands whole or not at all.
+    toVersion: 8,
+    statements: [
+      `CREATE TABLE transactions_new (
+        id INTEGER PRIMARY KEY,
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        kind TEXT NOT NULL CHECK (kind IN ('expense','income','transfer_out','transfer_in','fee','adjust_in','adjust_out')),
+        category_id INTEGER REFERENCES categories(id),
+        account_id INTEGER NOT NULL REFERENCES accounts(id),
+        note TEXT NOT NULL DEFAULT '',
+        occurred_at TEXT NOT NULL CHECK (occurred_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*'),
+        transfer_group_id TEXT
+      );`,
+      `INSERT INTO transactions_new (id, amount, kind, category_id, account_id, note, occurred_at, transfer_group_id)
+       SELECT id, amount, kind, category_id, account_id, note, occurred_at, transfer_group_id FROM transactions;`,
+      `DROP TABLE transactions;`,
+      `ALTER TABLE transactions_new RENAME TO transactions;`,
+      `CREATE INDEX idx_txn_occurred ON transactions(occurred_at);`,
+      `CREATE INDEX idx_txn_group ON transactions(transfer_group_id) WHERE transfer_group_id IS NOT NULL;`,
+    ],
+  },
 ]
