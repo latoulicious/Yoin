@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yoin — Account Adjustment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================
+   YOIN — ACCOUNT ADJUSTMENT
+   Column A: entry point, Edit account sheet.
+   Column B: Adjust screen, three states (out / in / no drift).
+   Column C: what the ledger shows afterwards.
+   Same indigo board as mockups 01–09.
+   ========================================================== */
+
+:root{
+  --ind-900:#0F2437;
+  --ind-800:#173350;
+  --ind-700:#1B3A5C;
+  --ind-600:#27506F;
+  --ind-ink:#E7DECB;
+  --ind-mut:#9DAEBF;
+
+  --washi:#F6F1E6;
+  --washi-2:#EFE7D6;
+  --sumi:#1F1D1A;
+  --sumi-2:#5D584C;
+  --sumi-3:#8C8577;
+  --hair:#D9D0BA;
+
+  --verm:#C3432B;
+  --verm-soft:rgba(195,67,43,.08);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--ind-900);color:var(--ind-ink);
+  font-family:"Zen Kaku Gothic New","Inter","Hiragino Sans",system-ui,sans-serif;
+  padding:56px 40px 96px;min-height:100vh;
+}
+.mono{font-family:"Inter",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+
+.board{max-width:1180px;margin:0 auto}
+.board-head{margin-bottom:44px}
+.board-head .kicker{font-family:"Inter",system-ui;font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--ind-mut);margin-bottom:12px}
+.board-head h1{font-size:30px;font-weight:700;letter-spacing:.01em;text-wrap:balance;max-width:24em}
+.board-head p{margin-top:10px;max-width:54em;font-size:14px;line-height:1.7;color:var(--ind-mut)}
+.board-head p b{color:var(--ind-ink);font-weight:600}
+code{font-family:"Inter",monospace;font-size:11px;color:var(--ind-ink);background:var(--ind-800);padding:1px 5px;border-radius:2px}
+
+.pair{display:grid;grid-template-columns:1fr 1fr 1fr;gap:40px;align-items:start}
+@media (max-width:1180px){.pair{grid-template-columns:1fr 1fr}}
+@media (max-width:800px){.pair{grid-template-columns:1fr}}
+
+.col-head{display:flex;align-items:baseline;gap:10px;margin-bottom:14px;border-bottom:1px solid var(--ind-600);padding-bottom:10px}
+.col-head .name{font-size:16px;font-weight:700}
+.col-head .tag{font-family:"Inter",system-ui;font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ind-mut)}
+.col-sub{font-size:12.5px;line-height:1.65;color:var(--ind-mut);margin-bottom:22px;min-height:8em}
+
+/* ---- frames ---- */
+.stage{display:flex;flex-direction:column;gap:26px;align-items:center}
+.phone{
+  width:340px;flex:none;position:relative;
+  background:var(--washi);color:var(--sumi);
+  border-radius:14px;border:1px solid var(--ind-800);
+  box-shadow:0 24px 60px rgba(0,0,0,.45), 0 0 0 6px var(--ind-800);
+  overflow:hidden;
+}
+.hd{border-bottom:1px dashed var(--hair);padding:14px 18px;display:flex;align-items:center;gap:10px}
+.hd .logo{font-family:"Inter",system-ui;font-size:11px;font-weight:700;letter-spacing:.24em}
+.hd .sub{font-family:"Inter",system-ui;font-size:9px;letter-spacing:.16em;color:var(--sumi-3);text-transform:uppercase}
+.hd .seal{
+  margin-left:auto;width:26px;height:26px;border:1.3px solid var(--verm);border-radius:3px;color:var(--verm);
+  font-size:9px;line-height:1.05;display:flex;align-items:center;justify-content:center;
+  writing-mode:vertical-rl;transform:rotate(-3.5deg);
+}
+.mn{padding:0 18px 20px}
+
+.lbl{display:flex;align-items:baseline;font-family:"Inter",system-ui;font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3);padding-top:18px}
+.lead{margin:0 10px;min-width:14px;flex:1;transform:translateY(-4px);border-bottom:1px dotted var(--hair)}
+.verm{color:var(--verm)}
+.rule{margin-top:6px;border-top:1px solid var(--sumi);opacity:.75}
+.dash{border-top:1px dashed var(--hair)}
+
+/* account row, mirrors Accounts.tsx row() */
+.acc{display:flex;align-items:center;gap:12px;height:60px;border-bottom:1px dotted var(--hair)}
+.acc .no{width:28px;height:28px;flex:none;border:1px solid var(--hair);display:flex;align-items:center;justify-content:center;font-family:"Inter";font-size:9.5px;color:var(--sumi-3)}
+.acc .nm{flex:1;font-size:14.5px;font-weight:500}
+.acc .nm small{display:block;margin-top:3px;font-family:"Inter";font-size:9.5px;font-weight:400;letter-spacing:.14em;text-transform:uppercase;color:var(--sumi-3)}
+.acc .amt{font-size:15px}
+
+/* bottom sheet, mirrors the Editor / Detail sheets */
+.scrim{position:absolute;inset:0;background:rgba(31,29,26,.25)}
+.sheet{position:absolute;left:18px;right:18px;bottom:18px;background:var(--washi);border:1px solid var(--sumi);padding:16px 18px 18px}
+.sheet .fld{margin-top:12px;font-family:"Inter";font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3)}
+.sheet .fld span{display:block;margin-top:6px;height:30px;border-bottom:1px solid var(--hair);font-size:14px;letter-spacing:0;text-transform:none;color:var(--sumi);line-height:30px}
+.kv{display:flex;align-items:baseline;height:34px;border-bottom:1px dotted var(--hair);font-family:"Inter";font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3)}
+.kv b{font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--sumi)}
+.seg{margin-top:16px;display:flex;height:36px;border:1px solid var(--hair)}
+.seg span{flex:1;display:flex;align-items:center;justify-content:center;font-family:"Inter";font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3);border-left:1px dashed var(--hair)}
+.seg span:first-child{border-left:0}
+.seg .on{background:var(--verm-soft);color:var(--verm);font-weight:600;box-shadow:inset 0 0 0 1px var(--verm)}
+
+.btn{margin-top:16px;height:40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--verm);color:var(--verm);font-family:"Inter",system-ui;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;font-weight:600}
+.btn.ghost{border:1px dashed var(--hair);color:var(--sumi-2);font-weight:500}
+.btn.text{border:0;height:34px;margin-top:8px;color:var(--sumi-3);font-weight:500;font-size:10px}
+.btn.big{height:52px;border-width:1.5px;background:var(--verm-soft);font-size:11.5px;letter-spacing:.26em;box-shadow:0 0 0 3px var(--washi),0 0 0 4.5px rgba(195,67,43,.35)}
+.btn.off{border-color:var(--hair);color:var(--sumi-3);background:none;box-shadow:none}
+.btns{display:flex;gap:10px}
+.btns .btn{flex:1}
+.new{outline:1.5px dashed var(--verm);outline-offset:3px}
+
+/* adjust screen, mirrors Transfer.tsx */
+.top{display:flex;align-items:center;height:24px;margin-top:16px}
+.top .x{font-size:20px;line-height:1;color:var(--sumi-2)}
+.top .dt{margin-left:auto;font-family:"Inter";font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3)}
+.pick{margin-top:14px;display:flex;align-items:center;height:54px;border:1px solid var(--hair);background:var(--washi-2);padding:0 14px}
+.pick .k{width:54px;flex:none;font-family:"Inter";font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--sumi-3)}
+.pick .v{flex:1;border-left:1px dotted var(--hair);padding-left:14px;font-size:13.5px;font-weight:500}
+.pick .v small{display:block;margin-top:3px;font-family:"Inter";font-size:9.5px;font-weight:400;letter-spacing:.12em;color:var(--sumi-3)}
+.pick .chev{color:var(--hair);font-size:13px}
+.big-amt{margin-top:16px;border-top:1px solid var(--sumi);padding:10px 0 12px}
+.big-amt .cap2{font-family:"Inter";font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3)}
+.big-amt .num{display:flex;align-items:flex-end;justify-content:flex-end;gap:8px;margin-top:2px}
+.big-amt .rp{margin-right:auto;font-size:18px;color:var(--sumi-3)}
+.big-amt .val{font-family:"Inter",ui-monospace,monospace;font-size:38px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big-amt .caret{width:2px;height:28px;background:var(--verm);margin-bottom:6px}
+.line{display:flex;align-items:baseline;margin-top:8px;font-family:"Inter";font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3)}
+.line .mono{font-size:12px;letter-spacing:0}
+.stampd{display:inline-block;margin-top:10px;transform:rotate(-3deg);border:1px solid var(--verm);padding:2px 6px;font-family:"Inter";font-size:8.5px;font-weight:600;letter-spacing:.2em;color:var(--verm)}
+.stampd.mut{border-color:var(--hair);color:var(--sumi-3)}
+.note{margin-top:12px;height:32px;border-bottom:1px solid var(--hair);font-size:13px;line-height:32px;color:var(--sumi-3)}
+.note.set{color:var(--sumi)}
+.keys{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px dashed var(--hair);border-left:1px dashed var(--hair)}
+.keys span{height:44px;display:flex;align-items:center;justify-content:center;border-right:1px dashed var(--hair);border-bottom:1px dashed var(--hair);font-family:"Inter";font-size:18px}
+.keys .w{font-size:11px;letter-spacing:.14em;color:var(--sumi-2)}
+
+/* history rows, mirrors History.tsx */
+.day{display:flex;align-items:baseline;padding-top:16px;font-family:"Inter";font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--sumi-3)}
+.tx{display:flex;align-items:center;gap:10px;height:50px;border-bottom:1px dotted var(--hair)}
+.tx .t{flex:1;min-width:0;font-size:13.5px;font-weight:500}
+.tx .t small{display:block;margin-top:3px;font-family:"Inter";font-size:9.5px;font-weight:400;letter-spacing:.1em;text-transform:uppercase;color:var(--sumi-3)}
+.tx .t small i{font-style:normal;border:1px solid var(--hair);padding:0 3px;margin-right:6px}
+.tx .a{font-size:14.5px}
+.tx.adj .a{color:var(--sumi-2)}
+.tx.hi{background:var(--verm-soft);margin:0 -18px;padding:0 18px}
+.bold{font-weight:600}
+
+.cap{width:340px;margin-top:-14px;font-family:"Inter",system-ui;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--verm);border-left:1.5px solid var(--verm);padding-left:8px;line-height:1.6}
+
+.diff{margin-top:64px}
+.diff h2{font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--ind-mut);margin-bottom:18px}
+.diff table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.55}
+.diff th,.diff td{text-align:left;padding:12px 18px 12px 0;vertical-align:top;border-bottom:1px solid var(--ind-700)}
+.diff th{font-family:"Inter",system-ui;font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--ind-mut);font-weight:600;padding-top:0}
+.diff td:first-child{color:var(--ind-mut);width:18%}
+.diff td b{color:var(--ind-ink);font-weight:600}
+.diff .verm{font-weight:600}
+
+.foot{margin-top:56px;font-size:12.5px;line-height:1.7;color:var(--ind-mut);max-width:56em}
+.foot b{color:var(--ind-ink);font-weight:600}
+</style>
+</head>
+<body>
+<div class="board">
+
+<div class="board-head">
+  <div class="kicker">Yoin · Mockup 10 · Interaction Study</div>
+  <h1>Account adjustment: type what the account really holds, the ledger posts the difference</h1>
+  <p>Today the only way to fix a drifted balance is editing <b>Initial balance</b>, which rewrites history and leaves no trace.
+     Adjustment is a dated ledger entry instead. You enter the <b>actual balance</b>; Yoin derives the difference and its direction.
+     Lower than the ledger posts <code>adjust_out</code>, higher posts <code>adjust_in</code>. Both move the account balance and neither counts as income or expense.</p>
+</div>
+
+<div class="pair">
+
+<!-- ============ A: ENTRY ============ -->
+<section>
+  <div class="col-head"><span class="name">A · Entry point</span><span class="tag">edit account sheet</span></div>
+  <p class="col-sub">
+    Tap an account, same sheet as today. One new row under the fields: the ledger balance and a link into the Adjust screen. Nothing new on the Accounts list itself. Archived accounts do not get the row.
+  </p>
+  <div class="stage">
+
+    <div class="phone" style="height:620px">
+      <header class="hd"><span class="logo">YOIN</span><span class="sub">Accounts</span><span class="seal">余韻</span></header>
+      <main class="mn">
+        <div class="lbl"><span>Spendable</span></div>
+        <div class="rule"></div>
+        <div class="acc"><span class="no">01</span><span class="nm">BCA<small>Daily spending</small></span><span class="amt mono">2,450,000</span></div>
+        <div class="acc"><span class="no">02</span><span class="nm">GoPay</span><span class="amt mono">118,500</span></div>
+        <div class="acc"><span class="no">03</span><span class="nm">Cash</span><span class="amt mono">320,000</span></div>
+      </main>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="lbl" style="padding-top:0"><span>Edit account</span><span class="lead"></span><span style="color:var(--sumi-2)">Close</span></div>
+        <div class="dash" style="margin-top:14px"></div>
+        <div class="fld">Name<span>BCA</span></div>
+        <div class="fld">Role note<span>Daily spending</span></div>
+        <div class="fld">Initial balance<span class="mono">1500000</span></div>
+        <div class="kv new" style="margin-top:14px"><span>Balance</span><span class="lead"></span><b class="mono">2,450,000</b><span class="verm" style="margin-left:12px">Adjust →</span></div>
+        <div class="seg"><span class="on">Spendable</span><span>Reserved</span></div>
+        <div class="btn">Save</div>
+        <div class="btn text">Archive account</div>
+      </div>
+    </div>
+    <div class="cap">dashed outline = the only new element · opens column B with this account preselected</div>
+
+  </div>
+</section>
+
+<!-- ============ B: ADJUST SCREEN ============ -->
+<section>
+  <div class="col-head"><span class="name">B · Adjust screen</span><span class="tag">direction is derived</span></div>
+  <p class="col-sub">
+    Full screen like Transfer, same keypad. The big number is the <b>actual balance</b>, prefilled empty. Difference and direction update per keystroke, so there is no +/− toggle to get wrong. Note is optional. Confirm stays off while the difference is zero.
+  </p>
+  <div class="stage">
+
+    <div class="phone">
+      <main class="mn">
+        <div class="top"><span class="x">×</span><span class="dt">Dec 1 2026</span></div>
+        <div class="pick"><span class="k">Account</span><span class="v">BCA<small>LEDGER 2,450,000</small></span><span class="chev">›</span></div>
+        <div class="big-amt">
+          <div class="cap2">Actual balance</div>
+          <div class="num"><span class="rp">Rp</span><span class="val">2,405,000</span><span class="caret"></span></div>
+          <div class="line"><span>Difference</span><span class="lead"></span><span class="mono verm">−45,000</span></div>
+          <span class="stampd">ADJUST OUT</span>
+        </div>
+        <div class="dash"></div>
+        <div class="note set">ATM admin fees, untracked</div>
+        <div class="keys"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="w">000</span><span>0</span><span class="w">DEL</span></div>
+        <div class="btn big">Confirm adjustment</div>
+      </main>
+    </div>
+    <div class="cap">actual below ledger · posts adjust_out 45,000 on BCA</div>
+
+    <div class="phone">
+      <main class="mn">
+        <div class="top"><span class="x">×</span><span class="dt">Dec 1 2026</span></div>
+        <div class="pick"><span class="k">Account</span><span class="v">GoPay<small>LEDGER 118,500</small></span><span class="chev">›</span></div>
+        <div class="big-amt">
+          <div class="cap2">Actual balance</div>
+          <div class="num"><span class="rp">Rp</span><span class="val">120,000</span><span class="caret"></span></div>
+          <div class="line"><span>Difference</span><span class="lead"></span><span class="mono bold" style="color:var(--sumi)">+1,500</span></div>
+          <span class="stampd">ADJUST IN</span>
+        </div>
+        <div class="dash"></div>
+        <div class="note">Note</div>
+        <div class="keys"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="w">000</span><span>0</span><span class="w">DEL</span></div>
+        <div class="btn big">Confirm adjustment</div>
+      </main>
+    </div>
+    <div class="cap">actual above ledger · posts adjust_in 1,500 on GoPay</div>
+
+    <div class="phone">
+      <main class="mn">
+        <div class="top"><span class="x">×</span><span class="dt">Dec 1 2026</span></div>
+        <div class="pick"><span class="k">Account</span><span class="v">Cash<small>LEDGER 320,000</small></span><span class="chev">›</span></div>
+        <div class="big-amt">
+          <div class="cap2">Actual balance</div>
+          <div class="num"><span class="rp">Rp</span><span class="val">320,000</span><span class="caret"></span></div>
+          <div class="line"><span>Difference</span><span class="lead"></span><span class="mono">0</span></div>
+          <span class="stampd mut">MATCHES LEDGER</span>
+        </div>
+        <div class="dash"></div>
+        <div class="note">Note</div>
+        <div class="keys"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="w">000</span><span>0</span><span class="w">DEL</span></div>
+        <div class="btn big off">Confirm adjustment</div>
+      </main>
+    </div>
+    <div class="cap">no drift · nothing to post · also the state before any digit when ledger is 0</div>
+
+  </div>
+</section>
+
+<!-- ============ C: LEDGER ============ -->
+<section>
+  <div class="col-head"><span class="name">C · In the ledger</span><span class="tag">history · detail · insights</span></div>
+  <p class="col-sub">
+    An adjustment is a normal row with a <b>±</b> chip and a signed amount, in neutral ink because it is neither earned nor spent. It can be deleted like any entry, which restores the old balance. Insights keeps income and expense clean and names the adjustment on its own.
+  </p>
+  <div class="stage">
+
+    <div class="phone">
+      <header class="hd"><span class="logo">YOIN</span><span class="sub">History</span><span class="seal">余韻</span></header>
+      <main class="mn">
+        <div class="day"><span>Tue 1 Dec</span><span class="lead"></span><span class="mono">−88,500</span></div>
+        <div class="rule"></div>
+        <div class="tx adj hi"><span class="t">Adjustment<small><i>±</i>BCA · 21:04 · ATM admin fees, untracked</small></span><span class="a mono">−45,000</span></div>
+        <div class="tx adj hi"><span class="t">Adjustment<small><i>±</i>GoPay · 21:02</small></span><span class="a mono">+1,500</span></div>
+        <div class="tx"><span class="t">Nasi padang<small><i>FD</i>Food · 12:40</small></span><span class="a mono">−32,000</span></div>
+        <div class="tx"><span class="t">Transport<small><i>TR</i>08:15</small></span><span class="a mono">−13,000</span></div>
+        <div class="day"><span>Mon 30 Nov</span><span class="lead"></span><span class="mono">+8,412,000</span></div>
+        <div class="rule"></div>
+        <div class="tx"><span class="t">Salary<small><i>SA</i>Income · 09:00</small></span><span class="a mono bold">+8,500,000</span></div>
+        <div class="tx"><span class="t">Groceries<small><i>GR</i>19:22</small></span><span class="a mono">−88,000</span></div>
+      </main>
+    </div>
+    <div class="cap">both directions · day subtotal includes them, same as transfers do today</div>
+
+    <div class="phone" style="height:430px">
+      <header class="hd"><span class="logo">YOIN</span><span class="sub">History</span><span class="seal">余韻</span></header>
+      <main class="mn">
+        <div class="day"><span>Tue 1 Dec</span><span class="lead"></span><span class="mono">−88,500</span></div>
+        <div class="rule"></div>
+        <div class="tx adj"><span class="t">Adjustment<small><i>±</i>BCA · 21:04</small></span><span class="a mono">−45,000</span></div>
+      </main>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="lbl" style="padding-top:0"><span>Entry</span><span class="lead"></span><span style="color:var(--sumi-2)">Close</span></div>
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:8px"><span style="font-size:15px;font-weight:500">Adjustment</span><span class="mono" style="font-size:20px">−45,000</span></div>
+        <div class="dash" style="margin-top:14px"></div>
+        <div class="kv"><span>Kind</span><span class="lead"></span><b>Adjust out</b></div>
+        <div class="kv"><span>Account</span><span class="lead"></span><b>BCA</b></div>
+        <div class="kv"><span>When</span><span class="lead"></span><b>Tue 1 Dec · 21:04</b></div>
+        <div class="kv"><span>Note</span><span class="lead"></span><b>ATM admin fees, untracked</b></div>
+        <div class="btns"><div class="btn ghost">Edit</div><div class="btn">Delete</div></div>
+      </div>
+    </div>
+    <div class="cap">existing detail sheet, new kind label only · edit changes amount/note, never direction</div>
+
+    <div class="phone">
+      <header class="hd"><span class="logo">YOIN</span><span class="sub">Insights</span><span class="seal">余韻</span></header>
+      <main class="mn">
+        <div style="text-align:center;padding:14px 0;border-bottom:1px dashed var(--hair);font-family:Inter;font-size:12px;font-weight:600;letter-spacing:.24em">‹ &nbsp; DECEMBER 2026 &nbsp; ›</div>
+        <div class="lbl"><span>Remaining after December</span></div>
+        <div class="mono bold" style="font-size:32px;letter-spacing:-.02em;margin-top:2px"><span style="font-size:.58em;color:var(--sumi-3);margin-right:.4em;font-weight:400">Rp</span>+7,266,500</div>
+        <div class="mono" style="margin-top:4px;font-size:10.5px;color:var(--sumi-3)">+3,120,000 carried from November · +4,190,000 this month</div>
+        <div class="mono new" style="margin-top:6px;font-size:10.5px;color:var(--sumi-3)">−43,500 adjusted</div>
+        <div class="dash" style="margin-top:16px"></div>
+        <div class="lbl"><span>Expenses by category</span><span class="lead"></span><span>41 entries</span></div>
+        <div class="rule"></div>
+        <div class="tx"><span class="t">Food</span><span class="a mono" style="font-size:13px">1,840,000</span></div>
+        <div class="tx"><span class="t">Bills</span><span class="a mono" style="font-size:13px">1,275,000</span></div>
+      </main>
+    </div>
+    <div class="cap">3,120,000 + 4,190,000 − 43,500 = 7,266,500 · line hidden when the month has no adjustment</div>
+
+  </div>
+</section>
+
+</div>
+
+<div class="diff">
+  <h2>Where an adjustment counts</h2>
+  <table>
+    <tr><th>Surface</th><th>adjust_in / adjust_out</th><th>Why</th></tr>
+    <tr><td>Account balance</td><td><b>Counts</b>, signed</td><td>The whole point. Accounts, Home total, Transfer before/after all read the same sum.</td></tr>
+    <tr><td>Balance carried across months</td><td><b>Counts</b></td><td>Otherwise Insights "Remaining" disagrees with Accounts "Total remaining".</td></tr>
+    <tr><td>Month income / expense</td><td class="verm">Excluded</td><td>A correction is not earnings or spending. Shown as its own "adjusted" line.</td></tr>
+    <tr><td>Expenses by category</td><td class="verm">Excluded</td><td>No category. Not in the bars, not in the pattern note.</td></tr>
+    <tr><td>History</td><td><b>Listed</b>, ± chip</td><td>Dated, visible, deletable. Deleting restores the previous balance.</td></tr>
+    <tr><td>CSV export</td><td><b>Listed</b>, <code>kind</code> = adjust_in / adjust_out</td><td>Amount stays positive like every other row; kind carries the direction.</td></tr>
+  </table>
+</div>
+
+<div class="diff">
+  <h2>How it is stored: three ways considered</h2>
+  <table>
+    <tr><th>Approach</th><th>What it costs</th><th>Verdict</th></tr>
+    <tr><td>Two new kinds<br><code>adjust_in</code> <code>adjust_out</code></td><td>Migration 8 rebuilds the <code>transactions</code> table, because SQLite cannot alter a CHECK constraint in place. Amount stays positive, kind carries the sign, same shape as <code>transfer_in</code>/<code>transfer_out</code>.</td><td><b>Recommended.</b> Every existing total keeps working by kind; nothing needs a special case to stay honest.</td></tr>
+    <tr><td>Reuse income / expense with a system "Adjustment" category</td><td>No table rebuild, one seeded category per kind.</td><td class="verm">Rejected. Inflates month income and expense, shows up in the category bars, and the pattern note starts talking about it.</td></tr>
+    <tr><td>Keep editing Initial balance</td><td>Nothing.</td><td class="verm">Rejected. No date, no trail, and it silently changes every past month's carried balance.</td></tr>
+  </table>
+</div>
+
+<p class="foot">
+  <b>Not in this board, on purpose:</b> a manual signed-delta mode (type 45,000 and pick − or +). Typing the real balance covers both directions with one less decision, and a wrong sign there doubles the error instead of fixing it.
+  Also out: adjusting several accounts in one pass, and backdating. An adjustment is stamped now, like a transfer.
+</p>
+
+</div>
+</body>
+</html>
