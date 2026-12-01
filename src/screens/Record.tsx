@@ -14,7 +14,7 @@ export interface SavedEntry {
   id: number
   label: string
   amount: number
-  kind: Kind | 'transfer'
+  kind: Kind | 'transfer' | 'adjust_in' | 'adjust_out'
   groupId?: string
 }
 

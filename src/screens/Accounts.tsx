@@ -35,16 +35,20 @@ function plainText(value: number): string {
 
 function Editor({
   account,
+  balance,
   canArchive,
   onClose,
   onSave,
   onArchive,
+  onAdjust,
 }: {
   account: Account | null
+  balance: number
   canArchive: boolean
   onClose: () => void
   onSave: (input: AccountInput) => void
   onArchive: (archived: boolean) => void
+  onAdjust: () => void
 }) {
   const [name, setName] = useState(account?.name ?? '')
   const [roleNote, setRoleNote] = useState(account?.roleNote ?? '')
@@ -98,6 +102,19 @@ function Editor({
           </label>
         </div>
 
+        {account && !account.archived && (
+          <div className="mt-3.5 flex items-baseline border-b border-dotted border-rule pb-2.5 text-[9.5px] tracking-[.2em] uppercase text-ink-3">
+            <span>Balance</span>
+            <span className={RULE_LEAD} />
+            <span className={`${AMOUNT} text-[12.5px] tracking-normal text-ink`}>
+              {plainText(balance)}
+            </span>
+            <button type="button" onClick={onAdjust} className="ml-3 tracking-[.2em] text-hanko">
+              Adjust →
+            </button>
+          </div>
+        )}
+
         <div className="mt-4 flex h-9 border border-rule">
           {ROLES.map((role) => {
             const active = reserved === role.value
@@ -149,7 +166,13 @@ function Editor({
   )
 }
 
-export default function Accounts({ onTransfer }: { onTransfer: () => void }) {
+export default function Accounts({
+  onTransfer,
+  onAdjust,
+}: {
+  onTransfer: () => void
+  onAdjust: (accountId: number) => void
+}) {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [balances, setBalances] = useState<AccountBalance[]>([])
   const [summary, setSummary] = useState<BalanceSummary>({ spendable: 0, reserved: 0 })
@@ -321,6 +344,7 @@ export default function Accounts({ onTransfer }: { onTransfer: () => void }) {
         <Editor
           key={editing?.id ?? 'new'}
           account={editing}
+          balance={editing ? balanceOf(editing.id) : 0}
           canArchive={active.length > 1}
           onArchive={(archived) => void archive(archived)}
           onClose={() => {
@@ -328,6 +352,11 @@ export default function Accounts({ onTransfer }: { onTransfer: () => void }) {
             setCreating(false)
           }}
           onSave={(input) => void save(input)}
+          onAdjust={() => {
+            if (!editing) return
+            setEditing(null)
+            onAdjust(editing.id)
+          }}
         />
       )}
     </div>

@@ -66,7 +66,7 @@ export default function Insights({
   onCategoryTap: (filter: HistoryFilter) => void
 }) {
   const [month, setMonth] = useState(() => monthKey(new Date()))
-  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0 })
+  const [totals, setTotals] = useState<MonthTotals>({ income: 0, expense: 0, adjusted: 0 })
   const [rows, setRows] = useState<CategoryTotal[]>([])
   const [carried, setCarried] = useState(0)
 
@@ -90,7 +90,7 @@ export default function Insights({
   }, [month])
 
   const net = totals.income - totals.expense
-  const remaining = carried + net
+  const remaining = carried + net + totals.adjusted
   const entries = rows.reduce((sum, row) => sum + row.count, 0)
   const max = rows[0]?.total ?? 0
 
@@ -131,6 +131,11 @@ export default function Insights({
         <div className="mt-1 font-mono text-[10.5px] tabular-nums text-ink-3">
           {`${signedText(carried)} carried from ${monthName(shiftMonth(month, -1))} · ${signedText(net)} this month`}
         </div>
+        {totals.adjusted !== 0 && (
+          <div className="mt-1.5 font-mono text-[10.5px] tabular-nums text-ink-3">
+            {`${signedText(totals.adjusted)} adjusted`}
+          </div>
+        )}
       </div>
 
       <div className={PERF} />

@@ -1,7 +1,7 @@
 import type { capSQLiteSet, Changes, SQLiteDBConnection } from '@capacitor-community/sqlite'
 import { persist } from './db'
 
-export type TxnKind = 'expense' | 'income' | 'transfer_out' | 'transfer_in' | 'fee'
+export type TxnKind = 'expense' | 'income' | 'transfer_out' | 'transfer_in' | 'fee' | 'adjust_in' | 'adjust_out'
 
 export interface Account {
   id: number
@@ -48,6 +48,19 @@ export interface TransferInput {
   occurredAt: string
 }
 
+export interface AdjustmentInput {
+  accountId: number
+  actual: number
+  note: string
+  occurredAt: string
+}
+
+export interface Adjustment {
+  id: number
+  kind: 'adjust_in' | 'adjust_out'
+  amount: number
+}
+
 export interface Transaction {
   id: number
   amount: number
@@ -75,6 +88,7 @@ export interface DayGroup {
 export interface MonthTotals {
   income: number
   expense: number
+  adjusted: number
 }
 
 export interface BalanceSummary {
@@ -166,7 +180,7 @@ interface RecurringRuleRow {
   account_archived: number
 }
 
-const SIGNED_AMOUNT = `CASE WHEN kind IN ('income','transfer_in') THEN amount ELSE -amount END`
+const SIGNED_AMOUNT = `CASE WHEN kind IN ('income','transfer_in','adjust_in') THEN amount ELSE -amount END`
 
 // left-joined from accounts so an account with no transactions still contributes its opening balance.
 const ACCOUNT_NET = `(SELECT account_id, SUM(${SIGNED_AMOUNT}) AS net FROM transactions GROUP BY account_id)`
@@ -346,6 +360,31 @@ export async function addTransferGroup(db: SQLiteDBConnection, input: TransferIn
 
 export async function deleteTransferGroup(db: SQLiteDBConnection, groupId: string): Promise<void> {
   await write(db, 'DELETE FROM transactions WHERE transfer_group_id = ?', [groupId])
+}
+
+// The difference is taken against the balance at insert time, not the one the screen
+// showed, so a stale screen cannot post a wrong delta.
+export async function addAdjustment(
+  db: SQLiteDBConnection,
+  input: AdjustmentInput,
+): Promise<Adjustment | null> {
+  if (!Number.isSafeInteger(input.actual)) throw new Error('addAdjustment: actual must be an integer')
+  const changes = await write(
+    db,
+    `INSERT INTO transactions (amount, kind, category_id, account_id, note, occurred_at)
+     SELECT ABS(diff), CASE WHEN diff > 0 THEN 'adjust_in' ELSE 'adjust_out' END, NULL, id, ?, ?
+     FROM (SELECT a.id, ? - (a.opening_balance + COALESCE(
+             (SELECT SUM(${SIGNED_AMOUNT}) FROM transactions WHERE account_id = a.id), 0)) AS diff
+           FROM accounts a WHERE a.id = ?)
+     WHERE diff <> 0`,
+    [input.note, input.occurredAt, input.actual, input.accountId],
+  )
+  if (!changes.changes) return null
+  const id = lastId(changes, 'addAdjustment')
+  const rows = await query<Adjustment>(db, 'SELECT id, kind, amount FROM transactions WHERE id = ?', [id])
+  const row = rows[0]
+  if (row === undefined) throw new Error('addAdjustment: posted row not found')
+  return row
 }
 
 function pad(value: number): string {
@@ -532,7 +571,10 @@ export async function dayGroups(
       group = { date, subtotal: 0, rows: [] }
       groups.set(date, group)
     }
-    group.subtotal += row.kind === 'income' || row.kind === 'transfer_in' ? row.amount : -row.amount
+    group.subtotal +=
+      row.kind === 'income' || row.kind === 'transfer_in' || row.kind === 'adjust_in'
+        ? row.amount
+        : -row.amount
     group.rows.push(toTransaction(row))
   }
   return [...groups.values()]
@@ -542,11 +584,12 @@ export async function monthTotals(db: SQLiteDBConnection, month: string): Promis
   const rows = await query<MonthTotals>(
     db,
     `SELECT COALESCE(SUM(CASE WHEN kind = 'income' THEN amount ELSE 0 END), 0) AS income,
-            COALESCE(SUM(CASE WHEN kind IN ('expense','fee') THEN amount ELSE 0 END), 0) AS expense
+            COALESCE(SUM(CASE WHEN kind IN ('expense','fee') THEN amount ELSE 0 END), 0) AS expense,
+            COALESCE(SUM(CASE WHEN kind = 'adjust_in' THEN amount WHEN kind = 'adjust_out' THEN -amount ELSE 0 END), 0) AS adjusted
      FROM transactions WHERE substr(occurred_at, 1, 7) = ?`,
     [month],
   )
-  return rows[0] ?? { income: 0, expense: 0 }
+  return rows[0] ?? { income: 0, expense: 0, adjusted: 0 }
 }
 
 export async function balanceBefore(db: SQLiteDBConnection, month: string): Promise<number> {

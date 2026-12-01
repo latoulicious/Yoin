@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getDb } from './data/db'
 import { deleteTransaction, deleteTransferGroup, postDueRecurring } from './data/repo'
 import Accounts from './screens/Accounts'
+import Adjust from './screens/Adjust'
 import History, { type HistoryFilter } from './screens/History'
 import Home from './screens/Home'
 import Insights from './screens/Insights'
@@ -21,6 +22,7 @@ export type Screen =
   | 'insights'
   | 'accounts'
   | 'transfer'
+  | 'adjust'
   | 'settings'
   | 'appearance'
   | 'categories'
@@ -34,6 +36,7 @@ const SCREEN_LABEL: Record<Screen, string> = {
   insights: 'Insights',
   accounts: 'Accounts',
   transfer: 'Transfer',
+  adjust: 'Adjust',
   settings: 'Settings',
   appearance: 'Appearance',
   categories: 'Categories',
@@ -133,6 +136,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter | null>(null)
   const [lastEntry, setLastEntry] = useState<SavedEntry | null>(null)
+  const [adjustAccountId, setAdjustAccountId] = useState<number | null>(null)
   const [dataVersion, setDataVersion] = useState(0)
   const undoTimer = useRef<number | undefined>(undefined)
   const { pref, setPref, resolved } = useTheme()
@@ -175,7 +179,7 @@ export default function App() {
     clearTimeout(undoTimer.current)
     setLastEntry(entry)
     setDataVersion((current) => current + 1)
-    setScreen(entry.kind === 'transfer' ? 'accounts' : 'home')
+    setScreen(entry.kind === 'expense' || entry.kind === 'income' ? 'home' : 'accounts')
     undoTimer.current = window.setTimeout(() => setLastEntry(null), UNDO_WINDOW_MS)
   }
 
@@ -228,7 +232,20 @@ export default function App() {
         ) : screen === 'insights' ? (
           <Insights key={dataVersion} onCategoryTap={openFilteredHistory} />
         ) : screen === 'accounts' ? (
-          <Accounts key={dataVersion} onTransfer={() => setScreen('transfer')} />
+          <Accounts
+            key={dataVersion}
+            onTransfer={() => setScreen('transfer')}
+            onAdjust={(accountId) => {
+              setAdjustAccountId(accountId)
+              setScreen('adjust')
+            }}
+          />
+        ) : screen === 'adjust' ? (
+          <Adjust
+            accountId={adjustAccountId}
+            onClose={() => setScreen('accounts')}
+            onSaved={handleSaved}
+          />
         ) : (
           <Transfer onClose={() => setScreen('accounts')} onSaved={handleSaved} />
         )}
@@ -240,7 +257,7 @@ export default function App() {
       {lastEntry && (
         <div className="mx-5 flex h-[38px] items-center border-t border-dashed border-rule pt-2.5 text-[10px] tracking-[.12em] uppercase text-ink-3">
           <span>
-            {`Last · ${lastEntry.label} ${lastEntry.kind === 'income' ? '+' : '−'}${lastEntry.amount.toLocaleString('en-US')}`}
+            {`Last · ${lastEntry.label} ${lastEntry.kind === 'income' || lastEntry.kind === 'adjust_in' ? '+' : '−'}${lastEntry.amount.toLocaleString('en-US')}`}
           </span>
           <button
             type="button"

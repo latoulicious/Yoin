@@ -1,9 +1,11 @@
-import type { SQLiteDBConnection } from '@capacitor-community/sqlite'
+import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import { getDb, persist } from './db'
 import {
   accountBalances,
+  addAdjustment,
   addTransaction,
   addTransferGroup,
+  balanceBefore,
   createAccount,
   createRecurring,
   dayGroups,
@@ -23,6 +25,7 @@ import {
   type DayGroup,
   type Transaction,
 } from './repo'
+import { upgrades } from './schema'
 
 declare global {
   interface Window {
@@ -34,6 +37,7 @@ declare global {
 const MONTH = '1970-01'
 const ACCOUNT_NAME = 'devcheck'
 const DEST_NAME = 'devcheck dest'
+const MIGRATION_DB = 'yoin-devcheck-migration'
 
 async function devcheck(): Promise<void> {
   const db = await getDb()
@@ -166,6 +170,89 @@ async function devcheck(): Promise<void> {
   )
   await assertTotals(db, { income: 0, expense: 0 })
 
+  const seedIncomeId = await addTransaction(db, {
+    amount: 10000,
+    kind: 'income',
+    categoryId: null,
+    accountId,
+    note: 'devcheck income',
+    occurredAt: `${MONTH}-04T09:00:00`,
+  })
+  const seedExpenseId = await addTransaction(db, {
+    amount: 1200,
+    kind: 'expense',
+    categoryId: food.id,
+    accountId,
+    note: 'devcheck expense',
+    occurredAt: `${MONTH}-04T09:30:00`,
+  })
+  await assertBalance(db, accountId, 8800)
+  const adjustOut = await addAdjustment(db, {
+    accountId,
+    actual: 8000,
+    note: 'devcheck adjust',
+    occurredAt: `${MONTH}-04T10:00:00`,
+  })
+  assert(
+    adjustOut?.kind === 'adjust_out' && adjustOut.amount === 800,
+    `expected adjust_out 800, got ${JSON.stringify(adjustOut)}`,
+  )
+  await assertBalance(db, accountId, 8000)
+  const adjustIn = await addAdjustment(db, {
+    accountId: destId,
+    actual: 300,
+    note: '',
+    occurredAt: `${MONTH}-04T10:05:00`,
+  })
+  assert(
+    adjustIn?.kind === 'adjust_in' && adjustIn.amount === 300,
+    `expected adjust_in 300, got ${JSON.stringify(adjustIn)}`,
+  )
+  await assertBalance(db, destId, 300)
+  const matched = await addAdjustment(db, {
+    accountId,
+    actual: 8000,
+    note: 'devcheck adjust',
+    occurredAt: `${MONTH}-04T10:10:00`,
+  })
+  assert(matched === null, `zero difference posted ${JSON.stringify(matched)}`)
+  const adjustRows = (await dayGroups(db, MONTH))
+    .flatMap((g) => g.rows)
+    .filter((r) => r.kind === 'adjust_in' || r.kind === 'adjust_out')
+  assert(adjustRows.length === 2, `expected 2 adjustment rows, got ${adjustRows.length}`)
+  assert(
+    adjustRows.every((r) => r.categoryId === null),
+    'adjustment rows must not carry a category',
+  )
+  await assertTotals(db, { income: 10000, expense: 1200, adjusted: -500 })
+  const carried = await balanceBefore(db, MONTH)
+  const carriedOut = await balanceBefore(db, '1970-02')
+  assert(
+    carried + 10000 - 1200 - 500 === carriedOut,
+    `carried ${carried} + month net + adjusted does not reach ${carriedOut}`,
+  )
+  const emptied = await addAdjustment(db, {
+    accountId,
+    actual: 0,
+    note: '',
+    occurredAt: `${MONTH}-04T10:15:00`,
+  })
+  assert(
+    emptied?.kind === 'adjust_out' && emptied.amount === 8000,
+    `expected adjust_out 8000 to empty the account, got ${JSON.stringify(emptied)}`,
+  )
+  await assertBalance(db, accountId, 0)
+  await deleteTransaction(db, emptied.id)
+  await assertBalance(db, accountId, 8000)
+  await deleteTransaction(db, adjustOut.id)
+  await assertBalance(db, accountId, 8800)
+  await deleteTransaction(db, adjustIn.id)
+  await assertBalance(db, destId, 0)
+  await assertTotals(db, { income: 10000, expense: 1200 })
+  await deleteTransaction(db, seedIncomeId)
+  await deleteTransaction(db, seedExpenseId)
+  await assertBalance(db, accountId, 0)
+
   assert(
     dueDates('2026-01', 31, new Date(2026, 2, 31)).join() === '2026-02-28,2026-03-31',
     'dueDates must catch up missed months and clamp to short months',
@@ -209,7 +296,105 @@ async function devcheck(): Promise<void> {
     `devcheck accounts ${accountId}/${destId} survived cleanup`,
   )
 
+  await migrationCheck()
+
   console.log('yoin devcheck OK')
+}
+
+interface MigratedRow {
+  id: number
+  kind: string
+  amount: number
+  category_id: number | null
+  transfer_group_id: string | null
+}
+
+const MIGRATED_ROWS =
+  'SELECT id, kind, amount, category_id, transfer_group_id FROM transactions ORDER BY id'
+
+// Builds a real v7 database, then reopens it at v8 so the plugin runs the rebuild itself.
+async function migrationCheck(): Promise<void> {
+  const sqlite = new SQLiteConnection(CapacitorSQLite)
+  await sqlite.addUpgradeStatement(MIGRATION_DB, upgrades)
+  if ((await sqlite.isDatabase(MIGRATION_DB)).result) {
+    const stale = await sqlite.createConnection(MIGRATION_DB, false, 'no-encryption', 8, false)
+    await stale.delete()
+    await sqlite.closeConnection(MIGRATION_DB, false)
+  }
+  try {
+    const v7 = await sqlite.createConnection(MIGRATION_DB, false, 'no-encryption', 7, false)
+    await v7.open()
+    assert((await v7.getVersion()).version === 7, 'migration db did not open at v7')
+    const groupId = crypto.randomUUID()
+    const insert = `INSERT INTO transactions (amount, kind, category_id, account_id, note, occurred_at, transfer_group_id)
+       VALUES (?, ?, (SELECT id FROM categories WHERE code = ? AND kind = 'expense'), (SELECT MIN(id) FROM accounts), ?, ?, ?)`
+    await v7.executeSet([
+      { statement: insert, values: [5000, 'income', null, 'salary', `${MONTH}-01T09:00:00`, null] },
+      { statement: insert, values: [1500, 'expense', 'FD', 'lunch', `${MONTH}-02T12:00:00`, null] },
+      { statement: insert, values: [2000, 'transfer_out', null, '', `${MONTH}-03T08:00:00`, groupId] },
+      { statement: insert, values: [2000, 'transfer_in', null, '', `${MONTH}-03T08:00:00`, groupId] },
+      { statement: insert, values: [25, 'fee', 'FE', '', `${MONTH}-03T08:00:00`, groupId] },
+    ])
+    assert(
+      await rejects(() => v7.run(insert, [1, 'adjust_in', null, '', `${MONTH}-04T08:00:00`, null])),
+      'v7 schema accepted adjust_in, so this check is not exercising the rebuild',
+    )
+    const before = (await v7.query(MIGRATED_ROWS)).values as MigratedRow[]
+    assert(before.length === 5, `expected 5 v7 rows, got ${before.length}`)
+    assert(
+      before.filter((r) => r.category_id !== null).length === 2,
+      'v7 seed rows did not resolve their categories',
+    )
+    await sqlite.closeConnection(MIGRATION_DB, false)
+
+    const v8 = await sqlite.createConnection(MIGRATION_DB, false, 'no-encryption', 8, false)
+    await v8.open()
+    assert((await v8.getVersion()).version === 8, 'migration db did not reach v8')
+    const after = (await v8.query(MIGRATED_ROWS)).values as MigratedRow[]
+    assert(
+      JSON.stringify(after) === JSON.stringify(before),
+      `rows changed across v8: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`,
+    )
+    const schema = (
+      await v8.query(
+        `SELECT type, name, sql FROM sqlite_master
+         WHERE tbl_name IN ('transactions', 'transactions_new') ORDER BY type, name`,
+      )
+    ).values as { type: string; name: string; sql: string }[]
+    assert(
+      schema.map((s) => `${s.type}:${s.name}`).join() ===
+        'index:idx_txn_group,index:idx_txn_occurred,table:transactions',
+      `unexpected v8 schema objects: ${schema.map((s) => `${s.type}:${s.name}`).join()}`,
+    )
+    assert(
+      /WHERE transfer_group_id IS NOT NULL/.test(schema[0].sql),
+      `idx_txn_group lost its partial WHERE: ${schema[0].sql}`,
+    )
+    await v8.run(insert, [1, 'adjust_in', null, '', `${MONTH}-04T08:00:00`, null])
+    await v8.run(insert, [1, 'adjust_out', null, '', `${MONTH}-04T08:00:00`, null])
+    assert(
+      await rejects(() => v8.run(insert, [1, 'bogus', null, '', `${MONTH}-04T08:00:00`, null])),
+      'v8 kind CHECK accepted an unknown kind',
+    )
+    assert(
+      await rejects(() => v8.run(insert, [0, 'adjust_in', null, '', `${MONTH}-04T08:00:00`, null])),
+      'v8 amount CHECK accepted zero',
+    )
+    await v8.delete()
+  } finally {
+    if ((await sqlite.isConnection(MIGRATION_DB, false)).result) {
+      await sqlite.closeConnection(MIGRATION_DB, false)
+    }
+  }
+}
+
+async function rejects(run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run()
+    return false
+  } catch {
+    return true
+  }
 }
 
 async function assertBalance(db: SQLiteDBConnection, accountId: number, expected: number): Promise<void> {
@@ -219,10 +404,15 @@ async function assertBalance(db: SQLiteDBConnection, accountId: number, expected
   assert(found.balance === expected, `expected balance ${expected}, got ${found.balance}`)
 }
 
-async function assertTotals(db: SQLiteDBConnection, expected: { income: number; expense: number }): Promise<void> {
+async function assertTotals(
+  db: SQLiteDBConnection,
+  expected: { income: number; expense: number; adjusted?: number },
+): Promise<void> {
   const totals = await monthTotals(db, MONTH)
   assert(
-    totals.income === expected.income && totals.expense === expected.expense,
+    totals.income === expected.income &&
+      totals.expense === expected.expense &&
+      totals.adjusted === (expected.adjusted ?? 0),
     `expected totals ${JSON.stringify(expected)}, got ${JSON.stringify(totals)}`,
   )
 }
